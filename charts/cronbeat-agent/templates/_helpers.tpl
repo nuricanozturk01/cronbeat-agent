@@ -49,7 +49,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if .Values.existingSecret }}{{ .Values.existingSecretKey }}{{ else }}api-key{{ end }}
 {{- end }}
 
-{{/* Read-only rules shared by the ClusterRole and the per-namespace Roles. */}}
+{{/* Read-only rules shared by the ClusterRole and the per-namespace Roles. Never add a write verb. */}}
 {{- define "cronbeat-agent.rules" -}}
 - apiGroups: ["batch"]
   resources: ["cronjobs", "jobs"]
@@ -57,4 +57,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - apiGroups: [""]
   resources: ["pods"]
   verbs: ["list", "watch"]
+{{- if .Values.metrics.memory.enabled }}
+- apiGroups: ["metrics.k8s.io"]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+{{- end }}
 {{- end }}

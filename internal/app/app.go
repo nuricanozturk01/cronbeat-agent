@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"cronbeat.dev/cronbeat-agent/internal/api"
 	"cronbeat.dev/cronbeat-agent/internal/config"
 	"cronbeat.dev/cronbeat-agent/internal/health"
 	"cronbeat.dev/cronbeat-agent/internal/k8s"
+	"cronbeat.dev/cronbeat-agent/internal/memory"
 	syncer "cronbeat.dev/cronbeat-agent/internal/sync"
 	"cronbeat.dev/cronbeat-agent/internal/version"
 	"k8s.io/client-go/kubernetes"
@@ -38,6 +40,7 @@ type Timing struct {
 	ChangeDebounce    time.Duration
 	MinChangeGap      time.Duration
 	RetryBase         time.Duration
+	SampleInterval    time.Duration
 }
 
 // Options are the dependencies of Run.
@@ -50,6 +53,8 @@ type Options struct {
 	Timing  Timing
 	Version string
 	Now     func() time.Time
+	// Metrics is the source of memory samples, required when memory metrics are enabled.
+	Metrics memory.Source
 }
 
 func (o *Options) defaults() {
@@ -84,6 +89,13 @@ func Run(ctx context.Context, o Options) error {
 	tracker := k8s.NewTracker()
 	proc := k8s.NewJobProcessor(cfg.ClusterName, queue, tracker, o.Now, log)
 	proc.SetKnown(known.Has)
+	var peaks *memory.Store
+	var capabilities []string
+	if cfg.MemoryMetricsEnabled && o.Metrics != nil {
+		capabilities = append(capabilities, api.CapabilityMemoryMetrics)
+		peaks = memory.NewStore()
+		proc.SetMemory(peaks)
+	}
 	watcher := k8s.NewWatcher(o.Kube, cfg.WatchNamespaces, proc, tracker, log)
 
 	if err := watcher.Start(ctx, o.Timing.CacheSyncTimeout); err != nil {
@@ -100,19 +112,32 @@ func Run(ctx context.Context, o Options) error {
 
 	s := &syncer.Syncer{
 		API: o.API, Source: watcher, Replay: watcher, Known: known, Changes: watcher.CronJobChanges(),
-		ClusterName: cfg.ClusterName, AgentVersion: o.Version,
+		ClusterName: cfg.ClusterName, AgentVersion: o.Version, Capabilities: capabilities,
 		SyncInterval: o.Timing.SyncInterval, HeartbeatInterval: o.Timing.HeartbeatInterval,
 		ChangeDebounce: o.Timing.ChangeDebounce, MinChangeGap: o.Timing.MinChangeGap, RetryBase: o.Timing.RetryBase,
 		Beat: o.Health.Beat, Log: log,
 	}
-	done := make(chan struct{}, 2)
-	go func() { queue.Run(ctx); done <- struct{}{} }()
-	go func() { s.Run(ctx); done <- struct{}{} }()
+	var loops sync.WaitGroup
+	start := func(loop func(context.Context)) {
+		loops.Add(1)
+		go func() {
+			defer loops.Done()
+			loop(ctx)
+		}()
+	}
+	start(queue.Run)
+	start(s.Run)
+	if peaks != nil {
+		sampler := &memory.Sampler{
+			Source: o.Metrics, Store: peaks, Namespaces: cfg.WatchNamespaces,
+			Interval: o.Timing.SampleInterval, Log: log,
+		}
+		start(sampler.Run)
+	}
 
 	<-ctx.Done()
 	log.Info("shutting down", "pendingEvents", queue.Pending())
-	<-done
-	<-done
+	loops.Wait()
 	watcher.Stop()
 
 	drainCtx, cancel := context.WithTimeout(context.Background(), o.Timing.ShutdownGrace)

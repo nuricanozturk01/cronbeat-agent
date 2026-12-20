@@ -15,6 +15,7 @@ import (
 	"cronbeat.dev/cronbeat-agent/internal/app"
 	"cronbeat.dev/cronbeat-agent/internal/config"
 	"cronbeat.dev/cronbeat-agent/internal/health"
+	"cronbeat.dev/cronbeat-agent/internal/memory"
 	"cronbeat.dev/cronbeat-agent/internal/version"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -67,7 +68,8 @@ func run() error {
 	apiClient := api.NewClient(cfg.APIURL, cfg.APIKey, nil, api.DefaultRetry(), log,
 		api.WithUserAgent("cronbeat-agent/"+version.Version))
 	return app.Run(ctx, app.Options{
-		Config: cfg, Kube: client, API: apiClient, Log: log, Health: probes, Version: version.Version,
+		Metrics: memory.NewMetricsSource(client.CoreV1().RESTClient()),
+		Config:  cfg, Kube: client, API: apiClient, Log: log, Health: probes, Version: version.Version,
 	})
 }
 

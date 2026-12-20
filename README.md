@@ -25,7 +25,8 @@ for cron jobs and systemd timers on Linux servers and VMs.
 - **Read-only RBAC.** The chart creates a ClusterRole with `list` and
   `watch` on `batch/cronjobs`, `batch/jobs` and core `pods` (with
   `watchNamespaces` set: a Role per namespace instead, no cluster-wide access).
-  Nothing else: no secrets, no pod logs, no write verbs.
+  Nothing else: no secrets, no pod logs, no write verbs. [Peak memory](#peak-memory-metricsmemoryenabled) is
+  optional and adds `get` and `list` on pod metrics, also read-only.
 - **Outbound only.** The agent only makes HTTPS requests to the CronBeat API.
   It listens on one port (`healthPort`, default 8081) for the liveness and
   readiness probes only and has no Service.
@@ -76,6 +77,7 @@ Requires Kubernetes 1.27+ (`spec.timeZone` of CronJob).
 | `existingSecretKey` | `api-key` | Key inside `existingSecret`. |
 | `apiUrl` | `https://api.cronbeat.dev` | CronBeat API base URL. |
 | `watchNamespaces` | `[]` | Namespaces to watch, empty means all. |
+| `metrics.memory.enabled` | `false` | Report peak memory of runs (needs metrics-server). |
 | `logLevel` | `info` | `debug`, `info`, `warn`, `error`. |
 | `image.repository` | `repo.repsy.io/nuricanozturk/cronbeat-agent-bin/agent` | Override it to use your own mirror. |
 | `image.tag` | chart `appVersion` | Image tag. |
@@ -99,6 +101,7 @@ Requires Kubernetes 1.27+ (`spec.timeZone` of CronJob).
 | `CRONBEAT_API_KEY` | (required) | Mounted from the Secret. |
 | `CLUSTER_NAME` | (required) | |
 | `WATCH_NAMESPACES` | empty (all) | Comma separated. |
+| `MEMORY_METRICS_ENABLED` | `false` | Sample Job pod memory. |
 | `LOG_LEVEL` | `info` | JSON logs on stdout. |
 | `KUBECONFIG` | unset | Local development only; in a cluster the in-cluster config is used. |
 
@@ -112,6 +115,21 @@ helm upgrade RELEASE cronbeat-agent --repo https://repo.repsy.io/nuricanozturk/c
 
 `--reset-then-reuse-values` keeps the values you installed with and takes new chart defaults. The CronBeat app shows the
 agent version and offers this command when a newer one is published.
+
+## Optional features
+
+Off by default.
+
+```sh
+helm upgrade RELEASE cronbeat-agent --repo https://repo.repsy.io/nuricanozturk/cronbeat-agent -n NAMESPACE \
+  --reset-then-reuse-values --set metrics.memory.enabled=true
+```
+
+### Peak memory (`metrics.memory.enabled`)
+
+The agent samples the memory of Job pods every 15 seconds from `metrics.k8s.io` (needs
+[metrics-server](https://github.com/kubernetes-sigs/metrics-server)) and reports the peak with the finished run. Short
+runs may end before a sample exists. Adds `get`, `list` on `pods.metrics.k8s.io`.
 
 ## Configure a CronJob with annotations
 

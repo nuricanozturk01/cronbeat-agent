@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0]
+
+### Added
+- **Peak memory** (`metrics.memory.enabled`, off by default): finished runs carry the peak memory and the limit of the
+  container closest to it. Needs metrics-server; runs shorter than its resolution may have no sample.
+
 ## [host 0.1.0]
 
 The Linux host CLI `cronbeat` (releases are tagged `host-v<version>` and versioned separately from the

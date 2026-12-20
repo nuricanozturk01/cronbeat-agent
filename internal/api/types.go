@@ -91,6 +91,11 @@ type Event struct {
 	DurationMs  *int64    `json:"durationMs,omitempty"`
 	Reason      string    `json:"reason,omitempty"`
 	Message     string    `json:"message,omitempty"`
+	// PeakMemoryBytes and MemoryLimitBytes describe the container that came
+	// closest to its memory limit. Only finished runs carry them, and only when
+	// memory metrics are enabled and a sample was taken.
+	PeakMemoryBytes  *int64 `json:"peakMemoryBytes,omitempty"`
+	MemoryLimitBytes *int64 `json:"memoryLimitBytes,omitempty"`
 }
 
 // DedupeKey mirrors the backend dedupe key (jobUid:type).
@@ -103,4 +108,11 @@ type HeartbeatRequest struct {
 	ClusterName  string `json:"clusterName"`
 	AgentVersion string `json:"agentVersion"`
 	CronJobCount int    `json:"cronJobCount"`
+	// Capabilities lists the opt-in features that are switched on.
+	Capabilities []string `json:"capabilities,omitempty"`
 }
+
+// Capabilities an agent can report.
+const (
+	CapabilityMemoryMetrics = "memory_metrics"
+)

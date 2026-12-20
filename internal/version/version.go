@@ -3,4 +3,4 @@
 package version
 
 // Version is the agent version reported to the CronBeat API.
-var Version = "0.4.0"
+var Version = "0.5.0"

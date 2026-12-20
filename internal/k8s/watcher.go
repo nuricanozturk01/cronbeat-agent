@@ -240,6 +240,7 @@ func (w *Watcher) onPod(o any) {
 		return
 	}
 	w.tracker.Update(pod.Namespace, job, pod.Name, ExtractStates(pod))
+	w.proc.ObservePod(job, pod)
 }
 
 // PodJobName returns the name of the Job a pod belongs to ("" if none).

@@ -36,7 +36,18 @@ type JobProcessor struct {
 	log      *slog.Logger
 	failures func(*batchv1.Job, []ContainerState) FailureInfo
 	known    KnownFunc
+	memory   MemoryStore
 }
+
+// MemoryStore holds what is known about the memory use of Jobs.
+type MemoryStore interface {
+	SetLimits(namespace, job string, limits map[string]int64)
+	Peak(namespace, job string) (peak, limit *int64)
+	Forget(namespace, job string)
+}
+
+// SetMemory adds memory figures to finished runs. Call it before the processor is used.
+func (p *JobProcessor) SetMemory(store MemoryStore) { p.memory = store }
 
 // NewJobProcessor builds a processor. now is the clock (time.Now in production).
 func NewJobProcessor(cluster string, sink Sink, tracker *Tracker, now func() time.Time, log *slog.Logger) *JobProcessor {
@@ -92,6 +103,7 @@ func (p *JobProcessor) OnJob(job *batchv1.Job) {
 		ev.Type = api.EventJobSucceeded
 		ev.OccurredAt = p.finishTime(job, cond)
 		ev.DurationMs = duration(job.Status.StartTime, ev.OccurredAt)
+		p.addMemory(&ev, job)
 		p.emit(ev)
 	}
 	if cond := trueCondition(job, batchv1.JobFailed); cond != nil {
@@ -101,6 +113,7 @@ func (p *JobProcessor) OnJob(job *batchv1.Job) {
 		ev.DurationMs = duration(job.Status.StartTime, ev.OccurredAt)
 		info := p.failures(job, p.tracker.States(job.Namespace, job.Name))
 		ev.Reason, ev.Message = info.Reason, info.Message
+		p.addMemory(&ev, job)
 		p.emit(ev)
 	}
 }
@@ -108,7 +121,35 @@ func (p *JobProcessor) OnJob(job *batchv1.Job) {
 // OnJobDeleted releases memory held for a deleted Job.
 func (p *JobProcessor) OnJobDeleted(job *batchv1.Job) {
 	p.tracker.Forget(job.Namespace, job.Name)
+	if p.memory != nil {
+		p.memory.Forget(job.Namespace, job.Name)
+	}
 	p.sink.Forget(string(job.UID))
+}
+
+// ObservePod remembers the memory limits of a Job pod.
+func (p *JobProcessor) ObservePod(job string, pod *corev1.Pod) {
+	if p.memory != nil {
+		p.memory.SetLimits(pod.Namespace, job, limitBytes(pod))
+	}
+}
+
+func (p *JobProcessor) addMemory(ev *api.Event, job *batchv1.Job) {
+	if p.memory != nil {
+		ev.PeakMemoryBytes, ev.MemoryLimitBytes = p.memory.Peak(job.Namespace, job.Name)
+	}
+}
+
+func limitBytes(pod *corev1.Pod) map[string]int64 {
+	out := map[string]int64{}
+	for _, list := range [][]corev1.Container{pod.Spec.InitContainers, pod.Spec.Containers} {
+		for i := range list {
+			if q, ok := list[i].Resources.Limits[corev1.ResourceMemory]; ok && !q.IsZero() {
+				out[list[i].Name] = q.Value()
+			}
+		}
+	}
+	return out
 }
 
 func (p *JobProcessor) emit(ev api.Event) {

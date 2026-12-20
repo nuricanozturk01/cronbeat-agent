@@ -59,6 +59,8 @@ spec:
               value: {{ join "," .Values.watchNamespaces | quote }}
             - name: LOG_LEVEL
               value: {{ .Values.logLevel | quote }}
+            - name: MEMORY_METRICS_ENABLED
+              value: {{ .Values.metrics.memory.enabled | quote }}
             - name: HEALTH_ADDR
               value: ":{{ .Values.healthPort }}"
             - name: GOMEMLIMIT

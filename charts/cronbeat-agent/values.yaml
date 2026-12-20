@@ -16,6 +16,12 @@ apiUrl: https://api.cronbeat.dev
 # Namespaces to watch. Empty means all namespaces.
 watchNamespaces: []
 
+metrics:
+  memory:
+    # Reports the peak memory of each run to warn before it gets OOMKilled.
+    # Needs metrics-server. Grants get and list on pods of metrics.k8s.io.
+    enabled: false
+
 # debug, info, warn, error
 logLevel: info
 

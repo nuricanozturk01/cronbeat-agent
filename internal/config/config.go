@@ -25,6 +25,8 @@ type Config struct {
 	ClusterName     string
 	WatchNamespaces []string
 	LogLevel        slog.Level
+	// MemoryMetricsEnabled samples Job pod memory from the metrics API.
+	MemoryMetricsEnabled bool
 	// HealthAddr is where the probes listen, empty means no probe server.
 	HealthAddr string
 }
@@ -60,6 +62,20 @@ func Load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("CLUSTER_NAME is required"))
 	}
 	cfg.WatchNamespaces = parseNamespaces(getenv("WATCH_NAMESPACES"))
+
+	for name, target := range map[string]*bool{
+		"MEMORY_METRICS_ENABLED": &cfg.MemoryMetricsEnabled,
+	} {
+		v := strings.TrimSpace(getenv(name))
+		if v == "" {
+			continue
+		}
+		on, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s %q must be true or false", name, v))
+		}
+		*target = on
+	}
 
 	addr, err := parseHealthAddr(getenv("HEALTH_ADDR"))
 	if err != nil {

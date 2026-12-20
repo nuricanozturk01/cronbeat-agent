@@ -69,6 +69,7 @@ type Syncer struct {
 	Changes           <-chan struct{}
 	ClusterName       string
 	AgentVersion      string
+	Capabilities      []string
 	SyncInterval      time.Duration
 	HeartbeatInterval time.Duration
 	ChangeDebounce    time.Duration
@@ -171,6 +172,7 @@ func (s *Syncer) HeartbeatOnce(ctx context.Context) {
 	}
 	err := s.API.Heartbeat(ctx, api.HeartbeatRequest{
 		ClusterName: s.ClusterName, AgentVersion: s.AgentVersion, CronJobCount: s.Source.CronJobCount(),
+		Capabilities: s.Capabilities,
 	})
 	if err != nil && ctx.Err() == nil {
 		s.Log.Error("heartbeat failed, will retry on the next interval", "error", err.Error())
